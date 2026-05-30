@@ -1,8 +1,8 @@
 from langchain_openai import ChatOpenAI
 from langgraph.graph import StateGraph, MessagesState, START, END
 from langgraph.prebuilt import ToolNode
+from langgraph.types import Command
 from langchain_core.messages import SystemMessage, HumanMessage
-from typing import Literal
 from langchain_core.messages import AIMessage
 from tools import TOOLS
 from memory import checkpointer, load_profile
@@ -33,8 +33,7 @@ def should_continue(state: MessagesState):
     return END
 
 
-def route_query(state: MessagesState) -> dict:
-    # Find the last human message only
+def route_query(state: MessagesState) -> Command:
     last_human = None
     for message in reversed(state["messages"]):
         if isinstance(message, HumanMessage):
@@ -42,7 +41,7 @@ def route_query(state: MessagesState) -> dict:
             break
 
     if not last_human:
-        return {"messages": [AIMessage(content="[Router: structured]", name="router")]}
+        return Command(goto="agent")
 
     router_prompt = f"""Classify this query into exactly one category:
 - structured: concrete data questions (counts, lists, distributions, examples)
@@ -56,24 +55,15 @@ Respond with exactly one word: structured, unstructured, or out_of_scope"""
     response = llm.invoke(router_prompt)
     classification = response.content.strip().lower()
 
-    if classification not in ["structured", "unstructured", "out_of_scope"]:
-        classification = "structured"
+    print(f"[Router: {classification}]")
 
-    return {"messages": [AIMessage(content=f"[Router: {classification}]", name="router")]}
-
+    if "out_of_scope" in classification:
+        return Command(goto="out_of_scope")
+    return Command(goto="agent")
 
 def handle_out_of_scope(state: MessagesState) -> dict:
     return {"messages": [AIMessage(
         content="I can only answer questions about the Bitext customer service dataset. Your question appears to be outside that scope.")]}
-
-
-def router_condition(state: MessagesState) -> Literal["agent", "out_of_scope"]:
-    for message in reversed(state["messages"]):
-        if hasattr(message, "name") and message.name == "router":
-            if "out_of_scope" in message.content:
-                return "out_of_scope"
-            return "agent"
-    return "agent"
 
 def call_model(state: MessagesState, config):
     session_id = config.get("configurable", {}).get("thread_id", "default")
@@ -98,7 +88,6 @@ graph.add_node("tools", tool_node)
 graph.add_node("out_of_scope", handle_out_of_scope)
 
 graph.add_edge(START, "router")
-graph.add_conditional_edges("router", router_condition, ["agent", "out_of_scope"])
 graph.add_conditional_edges("agent", should_continue, ["tools", END])
 graph.add_edge("tools", "agent")
 graph.add_edge("out_of_scope", END)

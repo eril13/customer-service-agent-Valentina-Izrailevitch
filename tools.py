@@ -26,9 +26,9 @@ def get_intents(input: CategoryInput) -> list[str]:
     return get_intents_fn(input.category)
 
 @tool
-def count_by_intent(input: IntentInput) -> int:
+def count_by_intent(intent: str) -> int:
     """Counts the number of rows matching a given intent."""
-    return count_by_intent_fn(input.intent)
+    return count_by_intent_fn(intent)
 
 @tool
 def get_samples(input: SampleInput) -> list[dict]:
