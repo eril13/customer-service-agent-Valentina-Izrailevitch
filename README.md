@@ -1,5 +1,5 @@
 # Customer Service Data Analyst Agent
-### Valentina Izrailevitch
+### Nebius Academy Assignment
 
 A LangGraph-based ReAct agent that answers questions about the Bitext Customer Service dataset. The agent supports structured queries, open-ended summarization, and gracefully declines out-of-scope questions.
 ## Setup
